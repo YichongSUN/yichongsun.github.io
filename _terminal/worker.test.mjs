@@ -35,6 +35,18 @@ test('existing resources and non-GET methods go to Pages', async () => {
     assert.equal(await (await get('/', curl, 'POST')).text(), 'POST /');
 });
 
+test('Pages HTML preserves its cache lifetime and original email links', async () => {
+    for (const path of ['/', '/simple.html']) {
+        const request = new Request(new URL(path, site.profile.source));
+        const body = '<a href="mailto:public@example.org">Email</a>';
+        const res = await route(request, () => new Response(body, {
+            headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'max-age=600' }
+        }));
+        assert.equal(res.headers.get('cache-control'), 'max-age=600, no-transform');
+        assert.equal(await res.text(), body);
+    }
+});
+
 test('only bare HTTP curl on the root bypasses HTTPS redirection', async () => {
     const root = 'http://yichongsun.com/?intro=0';
     assert.equal((await get(root)).status, 200);

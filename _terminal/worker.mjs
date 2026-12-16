@@ -73,10 +73,13 @@ export async function route(request, origin = fetch) {
         return respond(request, play ? animate(tail) : site.header + tail);
     }
     const response = await origin(request);
-    if (path !== '/') return response;
+    const html = /^text\/html\b/i.test(response.headers.get('Content-Type') || '');
+    if (path !== '/' && !html) return response;
 
     const headers = new Headers(response.headers);
-    headers.append('Vary', 'User-Agent');
+    if (path === '/') headers.append('Vary', 'User-Agent');
+    // Keep the public email links usable without injected decoding scripts.
+    if (html) headers.append('Cache-Control', 'no-transform');
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
