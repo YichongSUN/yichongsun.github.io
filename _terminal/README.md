@@ -20,7 +20,11 @@ Pillow renders the portrait at build time. For the optional browser test, run `n
 
 To see the animation locally, run `npx --yes wrangler@4.173.1 dev --local --ip 127.0.0.1 --port 8787 --upstream-protocol https`. In another terminal, use `curl -N http://127.0.0.1:8787/demo`. Use the port Wrangler prints if it changes. Stop the server with Ctrl+C.
 
-## Deployment after approval
+## Deployment and verification
+
+For an authorized manual release, activate the Python environment above and run `npx --yes wrangler@4.173.1 deploy` from this directory with a signed-in Wrangler session. Run `python3 verify_live.py` on Linux or macOS to compare the public streams with this build. The script records actual curl output and timing in three local asciicast files. It runs the commands without redirect flags or DNS overrides.
+
+Manual runs of **Terminal portfolio** also run this check on a GitHub-hosted machine and keep the recordings for three days. With automatic deployment disabled, run it after publishing the matching Worker version.
 
 1. Keep the existing GitHub Pages source, custom domain and HTTPS enforcement. To use a [Worker route](https://developers.cloudflare.com/workers/configuration/routing/routes/), activate the zone in Cloudflare, preserve all DNS records including mail and verification records, and proxy the apex to the existing Pages origin. Verify the edge certificate and use Full (strict) TLS. Review DNSSEC and any existing redirects before changing DNS.
 2. The bare command starts over unencrypted HTTP. Only curl GET/HEAD on the root receives a direct HTTP response. The Worker redirects other HTTP page requests to HTTPS. A zone-wide [Always Use HTTPS](https://developers.cloudflare.com/ssl/edge-certificates/additional-options/always-use-https/) rule or an earlier redirect would intercept the bare command. Preserve HTTPS redirects on all other hosts. Prefer the explicit HTTPS command on untrusted networks. Leave response buffering and cache overrides off for these routes.
