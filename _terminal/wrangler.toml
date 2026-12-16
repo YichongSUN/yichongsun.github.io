@@ -7,4 +7,4 @@ routes = [{ pattern = "yichongsun.com/*", zone_name = "yichongsun.com" }]
 
 [build]
 command = "python3 build.py"
-watch_dir = ["../simple.html", "../CNAME", "../assets/images", "build.py", "opening.py"]
+watch_dir = ["../simple.html", "../CNAME", "../assets/images", "build.py", "opening.py", "profile1-web.xpm"]

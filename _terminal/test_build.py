@@ -22,7 +22,7 @@ OSC = re.compile(r'\033\]8;;([^\033]*)\033\\')
 
 
 def visible(value):
-    return OSC.sub('', SGR.sub('', value)).replace('▀', '').replace('│', '')
+    return OSC.sub('', SGR.sub('', value)).translate(str.maketrans('', '', '▀▄│'))
 
 
 class BuildTests(unittest.TestCase):
@@ -62,6 +62,19 @@ class BuildTests(unittest.TestCase):
             for url in urls:
                 self.assertIn(url, self.site[key])
         self.assertTrue(self.site['markdown'].startswith('# ' + self.site['profile']['name']))
+
+    def test_terminal_avatar(self):
+        photo = self.page.find('.//aside/figure/img').get('src')
+        self.assertEqual(self.site['profile']['portrait']['url'], safe_url(photo))
+        rows = [SGR.sub('', OSC.sub('', row)) for row in self.site['readme'].splitlines()]
+        picture = [row[56:] for row in rows if '▀' in row or '▄' in row]
+        self.assertTrue(picture)
+        self.assertTrue(all(len(row) == 22 for row in picture))
+        if photo.endswith('profile1-web.jpg'):
+            self.assertTrue(any('▄' in row for row in picture))
+            self.assertIn(';49m', self.site['readme'])
+        for key in ('plain', 'plainReadme', 'markdown'):
+            self.assertNotRegex(self.site[key], '[▀▄]')
 
     def test_width_cursor_and_history(self):
         for line in self.ansi.splitlines():

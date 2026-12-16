@@ -16,7 +16,9 @@ node --test worker.test.mjs
 npx --yes wrangler@4.173.1 deploy --dry-run
 ```
 
-Pillow renders the portrait at build time. For the optional browser test, run `npm install --no-save --no-package-lock --prefix . playwright@1.66.0`, `npx playwright install chromium --only-shell` and `node --test browser.test.mjs`. This test serves the page from the checkout in an isolated browser context.
+The terminal uses a 22 × 30 pixel sprite with the same filename stem as the Simple photo, currently `profile1-web.xpm`. Transparent pixels preserve the terminal background. If there is no matching sprite, Pillow downsamples the photo. The browser, text links and profile API keep the original photo.
+
+For the optional browser test, run `npm install --no-save --no-package-lock --prefix . playwright@1.66.0`, `npx playwright install chromium --only-shell` and `node --test browser.test.mjs`. This test serves the page from the checkout in an isolated browser context.
 
 To see the animation locally, run `npx --yes wrangler@4.173.1 dev --local --ip 127.0.0.1 --port 8787 --upstream-protocol https`. In another terminal, use `curl -N http://127.0.0.1:8787/demo`. Use the port Wrangler prints if it changes. Stop the server with Ctrl+C.
 

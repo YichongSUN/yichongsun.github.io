@@ -162,18 +162,35 @@ def portrait_rows(portrait):
     local = (ROOT / urlsplit(portrait['url']).path.lstrip('/')).resolve()
     if not local.is_relative_to(ROOT / 'assets') or not local.is_file():
         raise ValueError('Expected a local portrait under assets/')
-    with Image.open(local) as source:
-        pixels = source.convert('RGB').resize((22, 30), Image.Resampling.LANCZOS)
+    sprite = HERE / (local.stem + '.xpm')
+    if sprite.is_file():
+        with Image.open(sprite) as source:
+            if source.size != (22, 30):
+                raise ValueError('Terminal portraits must be 22 by 30 pixels')
+            pixels = source.convert('RGBA')
+    else:
+        with Image.open(local) as source:
+            pixels = source.convert('RGB').resize((22, 30), Image.Resampling.LANCZOS)
+            pixels = pixels.point(lambda c: (c // 16) * 16 + 8).convert('RGBA')
     rows = []
     for y in range(0, pixels.height, 2):
         line, last = '', None
         for x in range(pixels.width):
-            # Quantise neighbouring colours to share SGR runs.
-            pair = tuple(min(255, (c // 16) * 16 + 8) for j in [y, y + 1] for c in pixels.getpixel((x, j)))
-            if pair != last:
-                line += '\033[38;2;{};{};{};48;2;{};{};{}m'.format(*pair)
-                last = pair
-            line += '▀'
+            top, bottom = (pixels.getpixel((x, j)) for j in (y, y + 1))
+            # Leave transparent halves in the terminal's own background colour.
+            if top[3] and bottom[3]:
+                style = '\033[38;2;{};{};{};48;2;{};{};{}m'.format(*top[:3], *bottom[:3])
+                char = '▀'
+            elif top[3] or bottom[3]:
+                colour = top if top[3] else bottom
+                style = '\033[38;2;{};{};{};49m'.format(*colour[:3])
+                char = '▀' if top[3] else '▄'
+            else:
+                style, char = RESET, ' '
+            if style != last:
+                line += style
+                last = style
+            line += char
         rows.append(line + RESET)
     return rows
 
