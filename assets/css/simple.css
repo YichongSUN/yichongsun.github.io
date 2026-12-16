@@ -114,12 +114,12 @@ header nav {
     flex-wrap: wrap;
     align-items: baseline;
     column-gap: var(--space-5);
-    row-gap: 0;
+    row-gap: var(--space-1);
     text-transform: lowercase;
 }
 
 header nav a,
-header nav button {
+header nav button:where(.theme-toggle) {
     padding: var(--space-1) 3px;
     margin-left: -3px;
     color: var(--ink);
@@ -128,7 +128,7 @@ header nav button {
 
 header nav a:hover,
 header nav a[data-active],
-header nav button:hover {
+header nav .theme-toggle:hover {
     text-decoration: underline;
     text-decoration-thickness: 2px;
     text-underline-offset: 5px;
@@ -171,6 +171,90 @@ header nav button:focus-visible {
 
 .theme-toggle:hover {
     color: var(--ink);
+}
+
+.terminal-command {
+    position: relative;
+    margin-inline-start: auto;
+    text-transform: none;
+}
+
+.terminal-copy {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-2);
+    border: 1px solid var(--rule-faint);
+    border-radius: 5px;
+    background: var(--paper);
+    background: color-mix(in srgb, var(--paper), var(--ink) 3%);
+    color: var(--link);
+    font: inherit;
+    font-size: var(--text-sm);
+    white-space: nowrap;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+
+.terminal-copy code {
+    font: inherit;
+}
+
+.terminal-prompt {
+    color: var(--ink-muted);
+}
+
+.terminal-copy-icon {
+    display: grid;
+    place-items: center;
+    padding-inline-start: var(--space-2);
+    border-inline-start: 1px solid var(--rule-faint);
+}
+
+.terminal-copy-done,
+.terminal-command[data-copied] .terminal-copy-ready {
+    display: none;
+}
+
+.terminal-command[data-copied] .terminal-copy-done {
+    display: block;
+}
+
+.terminal-copy-status {
+    position: absolute;
+    inset-block-start: calc(100% + 2px);
+    inset-inline-end: 0;
+    color: var(--link);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+}
+
+@media (hover: hover) {
+    .terminal-copy:hover {
+        border-color: var(--ink-muted);
+        background: color-mix(in srgb, var(--paper), var(--ink) 7%);
+    }
+}
+
+.terminal-copy:active {
+    transform: translateY(1px);
+}
+
+@media (pointer: coarse) {
+    .terminal-copy {
+        min-height: 44px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .terminal-copy {
+        transition: none;
+    }
+
+    .terminal-copy:active {
+        transform: none;
+    }
 }
 
 /* Views. Only one renders at a time once simple.js is running. */
@@ -372,6 +456,13 @@ footer a:hover {
 
     header nav {
         display: inline-flex;
+        width: 100%;
         margin-left: 0;
+    }
+}
+
+@media (max-width: 359px) {
+    header nav {
+        column-gap: var(--space-2);
     }
 }

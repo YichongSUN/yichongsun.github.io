@@ -43,7 +43,68 @@
         document.title = VIEWS[view] + ' | ' + NAME;
     }
 
+    async function copyCommand(command) {
+        try {
+            await navigator.clipboard.writeText(command);
+            return true;
+        } catch (error) {
+            // Some contexts block the Clipboard API but still permit a user-initiated copy.
+        }
+
+        const previousFocus = document.activeElement;
+        const field = document.createElement('textarea');
+        field.value = command;
+        field.readOnly = true;
+        field.style.cssText = 'position:fixed;inset:0 auto auto 0;opacity:0;pointer-events:none;';
+        document.body.append(field);
+
+        try {
+            field.select();
+            field.setSelectionRange(0, command.length);
+            return document.execCommand('copy');
+        } catch (error) {
+            return false;
+        } finally {
+            field.remove();
+            previousFocus?.focus({ preventScroll: true });
+        }
+    }
+
+    function initCommandCopy() {
+        const component = document.getElementById('terminalCommand');
+        if (!component) {
+            return;
+        }
+
+        const button = component.querySelector('button');
+        const command = component.querySelector('code').textContent;
+        const status = component.querySelector('[role="status"]');
+        let pending = false;
+        let resetTimer;
+
+        button.setAttribute('aria-label', 'Copy command: ' + command);
+        button.addEventListener('click', async () => {
+            if (pending) {
+                return;
+            }
+
+            pending = true;
+            const copied = await copyCommand(command);
+            pending = false;
+
+            window.clearTimeout(resetTimer);
+            component.toggleAttribute('data-copied', copied);
+            status.textContent = copied ? 'Copied!' : 'Copy unavailable';
+            resetTimer = window.setTimeout(() => {
+                component.removeAttribute('data-copied');
+                status.textContent = '';
+            }, 1500);
+        });
+        component.hidden = false;
+    }
+
     function init() {
+        initCommandCopy();
         heading = document.querySelector('main h1');
         sections = Array.from(document.querySelectorAll('.view'));
         links = Array.from(document.querySelectorAll('header nav a[href^="#"]'));
