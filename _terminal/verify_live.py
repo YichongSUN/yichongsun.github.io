@@ -4,12 +4,12 @@ import errno
 import fcntl
 import json
 import os
-from pathlib import Path
 import pty
 import struct
 import subprocess
 import termios
 import time
+from pathlib import Path
 
 
 def capture(command):
@@ -48,12 +48,12 @@ def capture(command):
             process.wait()
 
 
-def verify(key, args, expected):
+def verify(key, args, intro, body_text=''):
     command = ['curl', *args]
     chunks, total = capture(command)
     first = chunks[0][0]
     body = b''.join(data for _, data in chunks)
-    if body != expected.encode():
+    if body != (intro + body_text).encode():
         raise ValueError(f'{command} returned {len(body)} bytes that differ from this build')
     # Combine reads within 10 ms so a split write does not inflate the update count.
     events = []
@@ -67,8 +67,21 @@ def verify(key, args, expected):
           f'stream {total-first:.3f}s | {len(events)} updates | last {events[-1][0]:.3f}s')
     if len(events) < 2 or events[-1][0] < 0.9:
         raise ValueError('Response was buffered')
-    header = dict(version=2, width=80, height=24, command=' '.join(command),
-                  duration=round(total-first, 5), env={'TERM': 'xterm-256color'})
+    if body_text:
+        remaining = len(intro.encode())
+        updates = []
+        for offset, data in events:
+            remaining -= len(data)
+            if remaining < 0:
+                updates.append(offset)
+        span = updates[-1] - updates[0]
+        print(f'Body started at {updates[0]:.3f}s | {len(updates)} updates over {span:.3f}s')
+        if len(updates) < 10 or span < 1:
+            raise ValueError('Portfolio body was buffered')
+    header = {
+        'version': 2, 'width': 80, 'height': 24, 'command': ' '.join(command),
+        'duration': round(total - first, 5), 'env': {'TERM': 'xterm-256color'},
+    }
     decoder = codecs.getincrementaldecoder('utf-8')()
     with Path(f'{key}.cast').open('w', encoding='utf-8') as output:
         print(json.dumps(header), file=output)
@@ -79,7 +92,7 @@ def verify(key, args, expected):
 if __name__ == '__main__':
     site = json.loads(Path('generated.json').read_bytes())
     intro = ''.join(chunk for _, chunk in site['frames'])
-    portfolio = intro + site['readme'] + site['papers'] + site['contacts']
-    verify('http', ['yichongsun.com'], portfolio)
-    verify('https', ['https://yichongsun.com'], portfolio)
+    body = ''.join(chunk for _, chunk in site['bodyFrames'])
+    verify('http', ['yichongsun.com'], intro, body)
+    verify('https', ['https://yichongsun.com'], intro, body)
     verify('demo', ['-N', 'https://yichongsun.com/demo'], intro)

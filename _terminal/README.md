@@ -16,7 +16,7 @@ node --test worker.test.mjs
 npx --yes wrangler@4.173.1 deploy --dry-run
 ```
 
-The terminal uses a 22 × 30 pixel sprite with the same filename stem as the Simple photo, currently `profile1-web.xpm`. Transparent pixels preserve the terminal background. If there is no matching sprite, Pillow downsamples the photo. The browser, text links and profile API keep the original photo.
+The 35-column, 20-row avatar in `profile1-web.json` contains Unicode blocks and RGB colours. Empty cells preserve the terminal background. To regenerate it from the original 1254 × 1254 pixel art, run `python3 encode_portrait.py /path/to/original.png > profile1-web.json`. The grid in the encoder follows the glasses, eyes and chin in this artwork. Only the encoded cells are checked in. If a different Simple photo has no matching avatar file, the build downsamples the photo. The browser, text links and profile API keep the original photo.
 
 For the optional browser test, run `npm install --no-save --no-package-lock --prefix . playwright@1.66.0`, `npx playwright install chromium --only-shell` and `node --test browser.test.mjs`. This test serves the page from the checkout in an isolated browser context.
 
@@ -36,6 +36,8 @@ Manual runs of **Terminal portfolio** also run this check on a GitHub-hosted mac
 ```sh
 curl yichongsun.com
 curl https://yichongsun.com
+curl 'https://yichongsun.com/?speed=0.5'
+curl 'https://yichongsun.com/?speed=2'
 curl -N https://yichongsun.com/demo
 curl 'https://yichongsun.com/?intro=0'
 curl https://yichongsun.com/readme
@@ -45,5 +47,7 @@ curl https://yichongsun.com/llms.txt
 curl https://yichongsun.com/api/profile
 curl https://yichongsun.com/api/publications
 ```
+
+The opening lasts 1.4 seconds. The root then types short groups of words and pauses when the portrait is complete. The `speed` multiplier affects only the body. Positive values are limited to 0.5 through 4, with 1 as the default. Use `?intro=0` for instant output or `/readme` for a static view with the portrait.
 
 The 80-column animation reserves ten rows and never clears the screen or hides the cursor. Use a UTF-8 terminal with 80 columns and at least 14 rows. In terminals with OSC 8 support the name opens the portrait and the paper numbers open the articles. Use `/plain` for pipes or narrower windows. [curl -N](https://curl.se/docs/manpage.html#-N) disables client-side output buffering. An upstream proxy may still coalesce frames. The wildcard route also handles normal website requests, so check total traffic against the [Workers Free limits](https://developers.cloudflare.com/workers/platform/pricing/).

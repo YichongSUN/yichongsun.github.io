@@ -4,28 +4,39 @@ const encoder = new TextEncoder();
 const text = 'text/plain; charset=utf-8';
 const json = 'application/json; charset=utf-8';
 const markdown = 'text/markdown; charset=utf-8';
+const introDuration = 1400;
 
-// Keep a fixed deadline even if the edge timer or a slow reader misses a frame.
-function animate(tail) {
+function bodySpeed(value) {
+    const speed = Number(value);
+    return Number.isFinite(speed) && speed > 0 ? Math.min(4, Math.max(0.5, speed)) : 1;
+}
+
+// Keep deadlines relative to the first frame so timer delays do not accumulate.
+function animate(includeBody, speed) {
     const start = Date.now();
-    let index = 0;
+    let intro = 0;
+    let body = 0;
     let timer;
     return new ReadableStream({
         start(controller) {
             function draw() {
                 const elapsed = Date.now() - start;
                 let chunk = '';
-                while (index < site.frames.length && site.frames[index][0] <= elapsed) {
-                    chunk += site.frames[index++][1];
+                while (intro < site.frames.length && site.frames[intro][0] <= elapsed) {
+                    chunk += site.frames[intro++][1];
                 }
-                if (elapsed >= 1400) {
-                    if (chunk || tail) controller.enqueue(encoder.encode(chunk + tail));
+                const bodyTime = (elapsed - introDuration) * speed;
+                while (includeBody && body < site.bodyFrames.length && site.bodyFrames[body][0] <= bodyTime) {
+                    chunk += site.bodyFrames[body++][1];
+                }
+                if (chunk) controller.enqueue(encoder.encode(chunk));
+                if (elapsed >= introDuration && (!includeBody || body === site.bodyFrames.length)) {
                     controller.close();
                     return;
                 }
-                if (chunk) controller.enqueue(encoder.encode(chunk));
-                const next = site.frames[index]?.[0] ?? 1400;
-                timer = setTimeout(draw, Math.max(1, next - elapsed));
+                const next = site.frames[intro]?.[0] ??
+                    introDuration + (includeBody ? site.bodyFrames[body][0] / speed : 0);
+                timer = setTimeout(draw, Math.max(1, Math.ceil(next - elapsed)));
             }
             draw();
         },
@@ -68,9 +79,10 @@ export async function route(request, origin = fetch) {
     if (path === '/readme') return respond(request, curl ? site.header + site.readme + site.contacts : site.plainReadme);
     if (path === '/demo' || (curl && path === '/')) {
         if (!curl) return respond(request, site.plainHeader);
-        const tail = path === '/' ? site.readme + site.papers + site.contacts : '';
         const play = request.method === 'GET' && url.searchParams.get('intro') !== '0' && site.frames.length;
-        return respond(request, play ? animate(tail) : site.header + tail);
+        if (play) return respond(request, animate(path === '/', bodySpeed(url.searchParams.get('speed'))));
+        const tail = path === '/' ? site.readme + site.papers + site.contacts : '';
+        return respond(request, site.header + tail);
     }
     const response = await origin(request);
     const html = /^text\/html\b/i.test(response.headers.get('Content-Type') || '');

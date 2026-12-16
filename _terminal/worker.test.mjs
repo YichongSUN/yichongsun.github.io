@@ -84,18 +84,37 @@ test('section routes, static demo and HEAD do not start an animation', async () 
     }
 });
 
-test('HTTP, HTTPS and demo stream progressively and finish within 1.5 seconds', async () => {
+test('curl streams the same opening, then types the full body at the requested pace', async () => {
     const intro = site.frames.map(([, chunk]) => chunk).join('');
-    await Promise.all(['http://yichongsun.com/', '/', '/demo'].map(async url => {
+    const body = site.bodyFrames.map(([, chunk]) => chunk).join('');
+    const duration = site.bodyFrames.at(-1)[0];
+    await Promise.all([
+        ['http://yichongsun.com/', 1], ['/?speed=2', 2], ['/?speed=bad', 1],
+        ['/?speed=99', 4], ['/demo?speed=2', 0]
+    ].map(async ([url, speed]) => {
         const res = await get(url);
         assert.match(res.headers.get('cache-control'), /no-transform/);
         const chunks = [];
         const start = performance.now();
-        for await (const chunk of res.body) chunks.push(Buffer.from(chunk));
+        let bytes = 0;
+        let introEnd = 0;
+        let updates = 0;
+        for await (const chunk of res.body) {
+            bytes += chunk.length;
+            chunks.push(Buffer.from(chunk));
+            if (bytes > Buffer.byteLength(intro)) {
+                if (!updates) introEnd = performance.now() - start;
+                updates++;
+            }
+        }
         const elapsed = performance.now() - start;
         assert.ok(chunks.length > 15);
-        assert.ok(elapsed >= 1200 && elapsed <= 1500, elapsed + 'ms');
-        assert.equal(Buffer.concat(chunks).toString(), intro + (url === '/demo' ? '' : site.readme + site.papers + site.contacts));
+        assert.ok(Math.abs((speed ? introEnd : elapsed) - 1400) <= 100);
+        if (speed) {
+            assert.ok(updates > 30);
+            assert.ok(Math.abs(elapsed - 1400 - duration / speed) < 200, elapsed + 'ms');
+        }
+        assert.equal(Buffer.concat(chunks).toString(), intro + (speed ? body : ''));
     }));
 });
 
@@ -104,4 +123,14 @@ test('an interrupted stream cancels its pending frame timer', async () => {
     assert.ok((await reader.read()).value.byteLength > 0);
     await reader.cancel();
     assert.equal((await reader.read()).done, true);
+
+    const portfolio = (await get('/')).body.getReader();
+    const decoder = new TextDecoder();
+    while (true) {
+        const { value, done } = await portfolio.read();
+        assert.ok(!done);
+        if (decoder.decode(value).includes('README')) break;
+    }
+    await portfolio.cancel();
+    assert.equal((await portfolio.read()).done, true);
 });

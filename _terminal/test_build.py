@@ -22,7 +22,7 @@ OSC = re.compile(r'\033\]8;;([^\033]*)\033\\')
 
 
 def visible(value):
-    return OSC.sub('', SGR.sub('', value)).translate(str.maketrans('', '', '▀▄│'))
+    return re.sub('[▀-▟│]', '', OSC.sub('', SGR.sub('', value)))
 
 
 class BuildTests(unittest.TestCase):
@@ -67,14 +67,40 @@ class BuildTests(unittest.TestCase):
         photo = self.page.find('.//aside/figure/img').get('src')
         self.assertEqual(self.site['profile']['portrait']['url'], safe_url(photo))
         rows = [SGR.sub('', OSC.sub('', row)) for row in self.site['readme'].splitlines()]
-        picture = [row[56:] for row in rows if '▀' in row or '▄' in row]
+        picture = [row for row in rows if re.search('[▀-▟]', row)]
         self.assertTrue(picture)
-        self.assertTrue(all(len(row) == 22 for row in picture))
+        self.assertTrue(all(columns(row) == 78 for row in picture))
         if photo.endswith('profile1-web.jpg'):
+            self.assertEqual(len(picture), 20)
+            self.assertTrue(all(re.fullmatch('[ ▀-▟]{35}', row[-35:]) for row in picture))
             self.assertTrue(any('▄' in row for row in picture))
             self.assertIn(';49m', self.site['readme'])
         for key in ('plain', 'plainReadme', 'markdown'):
-            self.assertNotRegex(self.site[key], '[▀▄]')
+            self.assertNotRegex(self.site[key], '[▀-▟]')
+
+    def test_body_reveal_reconstructs_static_rows(self):
+        rows = []
+        times = []
+        for ms, chunk in self.site['bodyFrames']:
+            times.append(ms)
+            self.assertTrue(chunk.endswith('\r\n'))
+            self.assertEqual(len(OSC.findall(chunk)) % 2, 0)
+            clean_row = OSC.sub('', SGR.sub('', chunk[:-2]))
+            continuation = re.match(r'\033\[1A\033\[(\d+)G', clean_row)
+            if continuation:
+                self.assertEqual(int(continuation[1]), columns(rows[-1]) + 1)
+                rows[-1] += clean_row[continuation.end():]
+            else:
+                rows.append(clean_row)
+            self.assertNotIn('\033', rows[-1])
+        static = self.site['readme'] + self.site['papers'] + self.site['contacts']
+        self.assertEqual(rows, OSC.sub('', SGR.sub('', static)).splitlines())
+        self.assertEqual(times[0], 0)
+        self.assertEqual(times, sorted(set(times)))
+        self.assertGreater(len(times), len(rows))
+        # Give a short terminal a moment to show the entire face before scrolling.
+        last = max(i for i, (_, text) in enumerate(self.site['bodyFrames']) if re.search('[▀-▟]', text))
+        self.assertGreaterEqual(times[last + 1] - times[last], 700)
 
     def test_width_cursor_and_history(self):
         for line in self.ansi.splitlines():

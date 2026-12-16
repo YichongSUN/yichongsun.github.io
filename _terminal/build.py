@@ -22,6 +22,7 @@ BLUE = pigment('137;183;245')
 MUTED = pigment('151;169;193')
 RULE = pigment('65;88;115')
 CRLF = '\r\n'
+BLOCK = re.compile('[▀-▟]')
 
 
 class SimplePage(HTMLParser):
@@ -147,6 +148,50 @@ def columns(line):
     return sum(2 if unicodedata.east_asian_width(c) in 'WF' else 1 for c in line)
 
 
+def type_line(line, step):
+    """Flush at word boundaries and resume at the next column on the same row."""
+    start = column = 0
+    next_cut = step
+    prefix = style = ''
+    in_link = False
+    for match in re.finditer(r'\033\]8;;[^\033]*\033\\|\033\[[\d;]*m| +|[^ \033]+', line):
+        token = match.group()
+        if token.startswith('\033]'):
+            in_link = token != '\033]8;;\033\\'
+        elif token.startswith('\033['):
+            style = '' if token == RESET else token
+        elif BLOCK.match(token) or token[0] == '─' or (column and token.startswith('    ')):
+            break  # Keep the portrait and rules intact.
+        else:
+            column += columns(token)
+            if token == ' ' and not in_link and column >= next_cut:
+                # A newline flushes line-buffered curl. Always leave the cursor
+                # below the text with normal styling, even if the user cancels.
+                yield prefix + line[start:match.end()] + (RESET if style else '') + CRLF
+                start = match.end()
+                prefix = f'\033[1A\033[{column + 1}G' + style
+                next_cut = column + step
+    yield prefix + line[start:] + CRLF
+
+
+def body_frames(readme, papers, contacts):
+    """Use short groups for prose and slightly longer ones for citations."""
+    elapsed = 0
+    frames = []
+    drawing = False
+    for block, step in ((readme, 9), (papers, 16), (contacts, 14)):
+        for line in block.splitlines():
+            has_blocks = bool(BLOCK.search(line))
+            if drawing and not has_blocks:
+                elapsed += 720  # Let the complete portrait sit before it scrolls.
+            drawing = has_blocks
+            for chunk in type_line(line, step):
+                frames.append([elapsed, chunk])
+                elapsed += 32
+            elapsed += 12 if line else 48
+    return frames
+
+
 def center(value):
     return ' ' * max(0, (80 - columns(value)) // 2) + value
 
@@ -156,47 +201,45 @@ def section(label):
 
 
 def portrait_rows(portrait):
-    """Use half blocks so ordinary terminals need no graphics protocol."""
+    """Each block uses two ANSI colours. An empty half keeps the terminal background."""
     from PIL import Image
 
     local = (ROOT / urlsplit(portrait['url']).path.lstrip('/')).resolve()
     if not local.is_relative_to(ROOT / 'assets') or not local.is_file():
         raise ValueError('Expected a local portrait under assets/')
-    sprite = HERE / (local.stem + '.xpm')
+    sprite = HERE / (local.stem + '.json')
     if sprite.is_file():
-        with Image.open(sprite) as source:
-            if source.size != (22, 30):
-                raise ValueError('Terminal portraits must be 22 by 30 pixels')
-            pixels = source.convert('RGBA')
+        cells = json.loads(sprite.read_text(encoding='utf-8'))
     else:
         with Image.open(local) as source:
             pixels = source.convert('RGB').resize((22, 30), Image.Resampling.LANCZOS)
-            pixels = pixels.point(lambda c: (c // 16) * 16 + 8).convert('RGBA')
+            pixels = pixels.point(lambda c: (c // 16) * 16 + 8)
+        cells = [
+            [('▀', pixels.getpixel((x, y)), pixels.getpixel((x, y + 1))) for x in range(pixels.width)]
+            for y in range(0, pixels.height, 2)
+        ]
     rows = []
-    for y in range(0, pixels.height, 2):
+    for row in cells:
         line, last = '', None
-        for x in range(pixels.width):
-            top, bottom = (pixels.getpixel((x, j)) for j in (y, y + 1))
-            # Leave transparent halves in the terminal's own background colour.
-            if top[3] and bottom[3]:
-                style = '\033[38;2;{};{};{};48;2;{};{};{}m'.format(*top[:3], *bottom[:3])
-                char = '▀'
-            elif top[3] or bottom[3]:
-                colour = top if top[3] else bottom
-                style = '\033[38;2;{};{};{};49m'.format(*colour[:3])
-                char = '▀' if top[3] else '▄'
-            else:
-                style, char = RESET, ' '
+        for char, fg, bg in row:
+            if not re.fullmatch('[ ▀-▟]', char):
+                raise ValueError('Expected a block character or a space')
+            style = RESET
+            if fg:
+                background = '48;2;{:d};{:d};{:d}'.format(*bg) if bg else '49'
+                style = '\033[38;2;{:d};{:d};{:d};{}m'.format(*fg, background)
             if style != last:
                 line += style
                 last = style
             line += char
         rows.append(line + RESET)
-    return rows
+    return rows, len(cells[0])
 
 
 def biography(paragraphs, portrait, title):
-    picture = portrait_rows(portrait)
+    picture, picture_width = portrait_rows(portrait)
+    picture_start = 78 - picture_width
+    gap = 7
     lines = section(title)
     row = 0
     for paragraph in paragraphs:
@@ -205,7 +248,7 @@ def biography(paragraphs, portrait, title):
         styled = prose(paragraph, linked_words).split()
         start = 0
         while start < len(words):
-            width = (50 if row < len(picture) else 76) - (2 if note else 0)
+            width = (picture_start - 2 - gap if row < len(picture) else 76) - (2 if note else 0)
             end = start + 1
             while end < len(words) and columns(' '.join(words[start : end + 1])) <= width:
                 end += 1
@@ -215,12 +258,12 @@ def biography(paragraphs, portrait, title):
             if note:
                 line = CYAN + '│ ' + RESET + line
             if row < len(picture):
-                line += ' ' * (width - columns(first) + 4) + picture[row]
+                line += ' ' * (width - columns(first) + gap) + picture[row]
             lines.append('  ' + line)
             row += 1
-        lines.append(' ' * 56 + picture[row] if row < len(picture) else '')
+        lines.append(' ' * picture_start + picture[row] if row < len(picture) else '')
         row += 1
-    lines.extend(' ' * 56 + part for part in picture[row:])
+    lines.extend(' ' * picture_start + part for part in picture[row:])
     return lines
 
 
@@ -304,14 +347,18 @@ def build(html):
         return intro, about, entries, end
 
     intro, about, entries, end = document(False)
+    readme_text = CRLF.join([''] + biography(paragraphs, portrait, readme) + [''])
+    papers_text = CRLF.join([''] + terminal_papers(publications, closing, selected) + [''])
+    contacts_text = CRLF.join(contact_lines)
     return {
         'profile': profile,
         'publications': publications,
         'frames': frames,
+        'bodyFrames': body_frames(readme_text, papers_text, contacts_text),
         'header': header,
-        'readme': CRLF.join([''] + biography(paragraphs, portrait, readme) + ['']),
-        'papers': CRLF.join([''] + terminal_papers(publications, closing, selected) + ['']),
-        'contacts': CRLF.join(contact_lines),
+        'readme': readme_text,
+        'papers': papers_text,
+        'contacts': contacts_text,
         'markdown': '\n\n'.join(chain.from_iterable(document(True))) + '\n',
         'plainHeader': '\n\n'.join(intro) + '\n',
         'plainReadme': '\n\n'.join(intro + about + end) + '\n',
